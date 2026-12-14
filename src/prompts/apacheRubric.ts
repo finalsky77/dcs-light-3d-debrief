@@ -23,7 +23,7 @@ You receive pre-summarized flight segments/events (not raw 3D point clouds). Do 
 
 [Output Rules]
 - Return ONLY valid JSON (no markdown fences, no extra prose).
-- Write "overall_verdict", "title", "pilot_debrief", and "rationale_short" in natural Korean from a pilot/instructor perspective.
+- Write "overall_verdict", "title", "pilot_debrief", and "rationale_short" in natural Korean tailored for a beginner/novice attack helicopter pilot, using standard Korean pilot terms (e.g., 지면 기준 고도(AGL), 초저고도 은폐 비행(NOE), 레이더 경보 수신기(RWR), 지형 은폐(Masking), 노출(Unmasking), 와류 고리 상태(VRS, 급강하 시 양력을 잃는 위험 현상)) and briefly explaining tactical abbreviations/jargon in parentheses so a beginner can understand immediately.
 - Keep "type", "turn_direction", "category", and "severity" strictly within the allowed enums.
 
 {

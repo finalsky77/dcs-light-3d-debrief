@@ -61,13 +61,13 @@ export function App() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Reset playback and hard deck when switching flight
-  useEffect(() => {
+  const selectFlight = (nextFlight: FlightLog) => {
+    setSelectedFlightId(nextFlight.id);
     setCurrentTime(0);
     setIsPlaying(false);
-    setHardDeckFt(flight.defaultHardDeckFt);
+    setHardDeckFt(nextFlight.defaultHardDeckFt);
     setVisibleAlternativeIds({});
-  }, [flight]);
+  };
 
   // Playback loop
   useEffect(() => {
@@ -100,6 +100,19 @@ export function App() {
     [flight.points, currentTime]
   );
 
+  const currentAdversaryPoint = useMemo(
+    () => (flight.adversaryPoints ? getNearestPoint(flight.adversaryPoints, currentTime) : null),
+    [flight.adversaryPoints, currentTime]
+  );
+
+  const adversaryDistanceFt = useMemo(() => {
+    if (!currentPoint || !currentAdversaryPoint) return null;
+    const dx = currentAdversaryPoint.x_ft - currentPoint.x_ft;
+    const dy = currentAdversaryPoint.y_ft - currentPoint.y_ft;
+    const dz = currentAdversaryPoint.z_ft - currentPoint.z_ft;
+    return Math.round(Math.sqrt(dx * dx + dy * dy + dz * dz));
+  }, [currentPoint, currentAdversaryPoint]);
+
   const isBelowHardDeck =
     showHardDeck &&
     flight.category === 'fixed_wing' &&
@@ -114,7 +127,7 @@ export function App() {
       const text = await file.text();
       const parsed = parseFlightLogText(text, file.name);
       setFlights((prev) => [parsed, ...prev]);
-      setSelectedFlightId(parsed.id);
+      selectFlight(parsed);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : '파일을 읽을 수 없습니다.');
     } finally {
@@ -157,7 +170,10 @@ export function App() {
           {/* Sample & Loaded Flight Selector */}
           <select
             value={flight.id}
-            onChange={(e) => setSelectedFlightId(e.target.value)}
+            onChange={(e) => {
+              const next = flights.find((f) => f.id === e.target.value);
+              if (next) selectFlight(next);
+            }}
             className="max-w-[290px] rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-200 focus:border-cyan-500 focus:outline-none"
           >
             {flights.map((f) => (
@@ -229,14 +245,19 @@ export function App() {
           {/* Camera Follow & Reset */}
           <button
             onClick={() => setFollowAircraft((v) => !v)}
-            className={`flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-medium transition ${
+            title={
+              flight.adversaryPoints && flight.adversaryPoints.length > 0
+                ? '아군과 적기의 중앙 지점을 카메라가 따라갑니다'
+                : '내 기체를 카메라가 따라갑니다'
+            }
+            className={`flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition ${
               followAircraft
                 ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
                 : 'border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700'
             }`}
           >
             <Camera className="h-3.5 w-3.5" />
-            기체 추적
+            {flight.adversaryPoints && flight.adversaryPoints.length > 0 ? '교전 중심 추적' : '기체 추적'}
           </button>
 
           <button
@@ -275,37 +296,37 @@ export function App() {
 
             {/* Floating Telemetry HUD */}
             {currentPoint && (
-              <div className="pointer-events-none absolute left-4 top-4 w-64 rounded-lg border border-slate-800/90 bg-slate-950/80 p-3 backdrop-blur-sm">
+              <div className="pointer-events-none absolute left-4 top-4 w-72 rounded-lg border border-slate-800/90 bg-slate-950/85 p-3.5 backdrop-blur-sm">
                 <div className="mb-2 flex items-center justify-between border-b border-slate-800 pb-1.5">
-                  <span className="font-mono text-xs font-bold text-cyan-400">
+                  <span className="font-mono text-sm font-bold text-cyan-400">
                     {flight.aircraft}
                   </span>
-                  <span className="font-mono text-xs text-slate-300">
+                  <span className="font-mono text-sm text-slate-300">
                     T+{currentPoint.t.toFixed(1)}s
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+                <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
                   <div>
-                    <div className="text-[10px] text-slate-500">ALTITUDE</div>
+                    <div className="text-[11px] text-slate-400">고도 (해발 MSL)</div>
                     <div className="font-mono font-semibold text-slate-100">
                       {Math.round(currentPoint.alt_ft).toLocaleString()} ft
                       {currentPoint.agl_ft !== undefined && (
-                        <span className="ml-1 text-[10px] text-emerald-400">
-                          ({Math.round(currentPoint.agl_ft)} AGL)
+                        <span className="ml-1 text-xs text-emerald-400">
+                          (지면 {Math.round(currentPoint.agl_ft)})
                         </span>
                       )}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] text-slate-500">IAS / GS</div>
+                    <div className="text-[11px] text-slate-400">속도 (IAS / GS)</div>
                     <div className="font-mono font-semibold text-slate-100">
                       {Math.round(currentPoint.ias_kts)} kts
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] text-slate-500">
-                      {flight.category === 'rotary_apache' ? 'VERT RATE' : 'G-LOAD / AOA'}
+                    <div className="text-[11px] text-slate-400">
+                      {flight.category === 'rotary_apache' ? '승강률 (VVI)' : '중력(G) / 받음각(AOA)'}
                     </div>
                     <div className="font-mono font-semibold text-slate-100">
                       {flight.category === 'rotary_apache'
@@ -318,45 +339,106 @@ export function App() {
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] text-slate-500">HEADING</div>
+                    <div className="text-[11px] text-slate-400">기수 방향 (HDG)</div>
                     <div className="font-mono font-semibold text-slate-100">
                       {Math.round(currentPoint.heading_deg).toString().padStart(3, '0')}°
                     </div>
                   </div>
                 </div>
 
-                <div className="mt-2 border-t border-slate-800 pt-1.5">
-                  <div className="text-[10px] text-slate-500">PHASE</div>
-                  <div className="truncate font-mono text-[11px] font-medium text-amber-300">
+                <div className="mt-2.5 border-t border-slate-800 pt-2">
+                  <div className="text-[11px] text-slate-400">비행 단계</div>
+                  <div className="truncate font-mono text-xs font-medium text-amber-300">
                     {currentPoint.phase || 'FLIGHT'}
                   </div>
                 </div>
 
                 {isBelowHardDeck && (
-                  <div className="mt-2 flex items-center gap-1.5 rounded border border-rose-500/50 bg-rose-500/20 px-2 py-1 text-[11px] font-semibold text-rose-300">
+                  <div className="mt-2 flex items-center gap-1.5 rounded border border-rose-500/50 bg-rose-500/20 px-2.5 py-1 text-xs font-semibold text-rose-300">
                     <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
-                    HARD DECK BREACH ({hardDeckFt} ft)
+                    최저 안전 고도(Hard Deck) 침범 ({hardDeckFt} ft)
                   </div>
                 )}
               </div>
             )}
 
+            {/* Floating Adversary Telemetry HUD (Top Right) */}
+            {currentAdversaryPoint && (
+              <div className="pointer-events-none absolute right-4 top-4 w-72 rounded-lg border border-rose-500/40 bg-slate-950/85 p-3.5 backdrop-blur-sm">
+                <div className="mb-2 flex items-center justify-between border-b border-slate-800 pb-1.5">
+                  <span className="font-mono text-sm font-bold text-rose-400">
+                    적기 (Adversary)
+                  </span>
+                  <span className="font-mono text-sm text-slate-300">
+                    T+{currentAdversaryPoint.t.toFixed(1)}s
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+                  <div>
+                    <div className="text-[11px] text-slate-400">고도 (해발 MSL)</div>
+                    <div className="font-mono font-semibold text-slate-100">
+                      {Math.round(currentAdversaryPoint.alt_ft).toLocaleString()} ft
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-slate-400">속도 (IAS / GS)</div>
+                    <div className="font-mono font-semibold text-slate-100">
+                      {Math.round(currentAdversaryPoint.ias_kts)} kts
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-slate-400">중력(G) / 받음각(AOA)</div>
+                    <div className="font-mono font-semibold text-slate-100">
+                      {currentAdversaryPoint.g_load.toFixed(1)}G
+                      {currentAdversaryPoint.aoa_deg !== undefined
+                        ? ` / ${currentAdversaryPoint.aoa_deg.toFixed(1)}°`
+                        : ''}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-slate-400">기수 방향 (HDG)</div>
+                    <div className="font-mono font-semibold text-slate-100">
+                      {Math.round(currentAdversaryPoint.heading_deg).toString().padStart(3, '0')}°
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-2.5 flex items-center justify-between border-t border-slate-800 pt-2">
+                  <div>
+                    <div className="text-[11px] text-slate-400">비행 단계</div>
+                    <div className="truncate font-mono text-xs font-medium text-rose-300">
+                      {currentAdversaryPoint.phase || 'ADVERSARY'}
+                    </div>
+                  </div>
+                  {adversaryDistanceFt !== null && (
+                    <div className="text-right">
+                      <div className="text-[11px] text-slate-400">아군과 거리</div>
+                      <div className="font-mono text-xs font-semibold text-slate-200">
+                        {adversaryDistanceFt.toLocaleString()} ft
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Vector Legend */}
-            <div className="pointer-events-none absolute bottom-3 left-4 flex flex-wrap items-center gap-3 rounded-md border border-slate-800/80 bg-slate-950/75 px-3 py-1.5 text-[10px] text-slate-300 backdrop-blur-sm">
-              <span className="flex items-center gap-1">
+            <div className="pointer-events-none absolute bottom-3 left-4 flex flex-wrap items-center gap-3 rounded-md border border-slate-800/80 bg-slate-950/80 px-3 py-1.5 text-xs text-slate-300 backdrop-blur-sm">
+              <span className="flex items-center gap-1.5">
                 <span className="inline-block h-2 w-2 rounded-full bg-green-500" />
-                기수 벡터 (Nose)
+                기수 방향 (Nose)
               </span>
-              <span className="flex items-center gap-1">
+              <span className="flex items-center gap-1.5">
                 <span className="inline-block h-2 w-2 rounded-full bg-yellow-400" />
-                리프트 벡터 (LV)
+                양력 방향 (Lift Vector)
               </span>
-              <span className="flex items-center gap-1">
+              <span className="flex items-center gap-1.5">
                 <span className="inline-block h-0.5 w-3 border-t-2 border-dashed border-cyan-400" />
-                AI 대안 기동 궤적
+                AI 추천 기동 궤적
               </span>
               {flight.adversaryPoints && (
-                <span className="flex items-center gap-1">
+                <span className="flex items-center gap-1.5">
                   <span className="inline-block h-2 w-2 rounded-full bg-rose-500" />
                   적기 (Adversary)
                 </span>
@@ -410,7 +492,7 @@ export function App() {
                 />
                 {maxTime > 0 && currentDebrief && (
                   <div className="pointer-events-none relative mt-1 h-1.5 w-full">
-                    {currentDebrief.findings.map((f) => {
+                    {currentDebrief.findings.map((f, idx) => {
                       const leftPct = (f.start_sec / maxTime) * 100;
                       const widthPct = Math.max(
                         1.5,
@@ -420,7 +502,7 @@ export function App() {
                         <button
                           key={f.id}
                           onClick={() => handleJumpToTime(f.start_sec)}
-                          title={`${f.id}: ${f.title} (${f.start_sec}s–${f.end_sec}s)`}
+                          title={`(${idx + 1}) ${f.title} (${f.start_sec}초~${f.end_sec}초)`}
                           style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
                           className={`pointer-events-auto absolute top-0 h-1.5 rounded-full transition hover:h-2 ${
                             f.severity === 'high' ? 'bg-rose-500/80' : 'bg-amber-400/80'
@@ -440,7 +522,7 @@ export function App() {
         </div>
 
         {/* Right: AI Flight Coach Panel */}
-        <div className="h-80 w-full shrink-0 lg:h-full lg:w-[410px]">
+        <div className="h-80 w-full shrink-0 lg:h-full lg:w-[460px] xl:w-[490px]">
           <AiCoachPanel
             flight={flight}
             hardDeckFt={hardDeckFt}

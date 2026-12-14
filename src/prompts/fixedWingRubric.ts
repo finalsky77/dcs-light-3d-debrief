@@ -24,7 +24,7 @@ You receive pre-summarized flight segments/events (not raw 3D point clouds). Do 
 [Allowed alternative_maneuver.type]
 - "maintain_rate_2c"
 - "lag_pursuit_energy_save"
-- "high_yo_yo"
+- "high_yo_yo" (ONLY when airspeed/closure is high/excessive; NEVER recommend high_yo_yo when already slow/low-energy — unload and accelerate first)
 - "low_yo_yo"
 - "radius_defense_2c"
 - "deck_transition_safe"
@@ -32,7 +32,7 @@ You receive pre-summarized flight segments/events (not raw 3D point clouds). Do 
 
 [Output Rules]
 - Return ONLY valid JSON (no markdown fences, no extra prose).
-- Write "overall_verdict", "title", "pilot_debrief", and "rationale_short" in natural Korean from a pilot/instructor perspective.
+- Write "overall_verdict", "title", "pilot_debrief", and "rationale_short" in natural Korean tailored for a beginner/novice fighter pilot, using standard Korean pilot terms (e.g., 받음각(AOA), 중력가속도(G), 최저 안전 고도(Hard Deck), 3/9 라인(적기 날개 연장선), 랙 추격(Lag Pursuit, 적기 뒤쪽을 겨냥해 거리를 유지하는 추격)) and briefly explaining tactical abbreviations/jargon in parentheses so a beginner can understand immediately.
 - Keep "type", "turn_direction", "category", and "severity" strictly within the allowed enums.
 
 {

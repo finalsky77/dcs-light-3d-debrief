@@ -12,6 +12,70 @@ import { generateAlternativeTrajectory } from '../viewer/alternativeTrajectory';
 const FT_TO_SCENE = 0.001; // 1 scene unit = 1,000 ft
 const DEG_TO_RAD = Math.PI / 180;
 
+/**
+ * Create a crisp yellow circled-number sprite label for 3D finding start points.
+ */
+function createCircledNumberSprite(index: number): THREE.Sprite {
+  const size = 96;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const center = size / 2;
+    const radius = size * 0.4;
+
+    ctx.beginPath();
+    ctx.arc(center, center, radius, 0, Math.PI * 2);
+    ctx.fillStyle = '#facc15';
+    ctx.fill();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = '#0f172a';
+    ctx.stroke();
+
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 48px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(index + 1), center, center + 2);
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  const material = new THREE.SpriteMaterial({
+    map: texture,
+    depthTest: false,
+    transparent: true,
+  });
+  const sprite = new THREE.Sprite(material);
+  sprite.scale.set(1.15, 1.15, 1);
+  sprite.renderOrder = 10;
+  return sprite;
+}
+
+/**
+ * Create a lightweight delta-wing aircraft geometry pointing along -Z.
+ */
+function createDeltaAircraftGeometry(): THREE.BufferGeometry {
+  const geom = new THREE.BufferGeometry();
+  const vertices = new Float32Array([
+    // Nose to left wing to tail
+    0, 0, -0.9,
+    -0.65, 0, 0.55,
+    0, 0, 0.3,
+    // Nose to tail to right wing
+    0, 0, -0.9,
+    0, 0, 0.3,
+    0.65, 0, 0.55,
+    // Vertical tail fin
+    0, 0, 0.1,
+    0, 0.38, 0.55,
+    0, 0, 0.55,
+  ]);
+  geom.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+  geom.computeVertexNormals();
+  return geom;
+}
+
 interface FlightViewer3DProps {
   flight: FlightLog;
   currentTime: number;
@@ -131,16 +195,14 @@ export const FlightViewer3D: React.FC<FlightViewer3DProps> = ({
 
   const aircraftGroupRef = useRef<THREE.Group | null>(null);
   const dropLineRef = useRef<THREE.Line | null>(null);
-  const adversaryMarkerRef = useRef<THREE.Mesh | null>(null);
+  const adversaryMarkerRef = useRef<THREE.Group | null>(null);
   const hardDeckGroupRef = useRef<THREE.Group | null>(null);
   const trackGroupRef = useRef<THREE.Group | null>(null);
   const altTrackGroupRef = useRef<THREE.Group | null>(null);
   const gridGroupRef = useRef<THREE.Group | null>(null);
 
-  const followRef = useRef(followAircraft);
-  followRef.current = followAircraft;
-
-  const prevAircraftPosRef = useRef<THREE.Vector3 | null>(null);
+  const prevTrackTargetRef = useRef<THREE.Vector3 | null>(null);
+  const prevTrackFlightIdRef = useRef<string | null>(null);
 
   // Initialize Three.js Scene once
   useEffect(() => {
@@ -200,24 +262,7 @@ export const FlightViewer3D: React.FC<FlightViewer3DProps> = ({
 
     // Aircraft marker group
     const acGroup = new THREE.Group();
-    // Sleek delta silhouette pointing along -Z
-    const acGeom = new THREE.BufferGeometry();
-    const vertices = new Float32Array([
-      // Nose to left wing to tail
-      0, 0, -0.9,
-      -0.65, 0, 0.55,
-      0, 0, 0.3,
-      // Nose to tail to right wing
-      0, 0, -0.9,
-      0, 0, 0.3,
-      0.65, 0, 0.55,
-      // Vertical tail fin
-      0, 0, 0.1,
-      0, 0.38, 0.55,
-      0, 0, 0.55,
-    ]);
-    acGeom.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
-    acGeom.computeVertexNormals();
+    const acGeom = createDeltaAircraftGeometry();
     const acMat = new THREE.MeshBasicMaterial({
       color: 0xf8fafc,
       side: THREE.DoubleSide,
@@ -264,13 +309,29 @@ export const FlightViewer3D: React.FC<FlightViewer3DProps> = ({
     scene.add(dropLine);
     dropLineRef.current = dropLine;
 
-    // Adversary marker
-    const advGeom = new THREE.OctahedronGeometry(0.45, 0);
-    const advMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e, wireframe: true });
-    const advMarker = new THREE.Mesh(advGeom, advMat);
-    advMarker.visible = false;
-    scene.add(advMarker);
-    adversaryMarkerRef.current = advMarker;
+    // Adversary marker (aircraft silhouette + nose direction arrow)
+    const advGroup = new THREE.Group();
+    const advGeom = createDeltaAircraftGeometry();
+    const advMat = new THREE.MeshBasicMaterial({
+      color: 0xf43f5e,
+      side: THREE.DoubleSide,
+    });
+    const advMesh = new THREE.Mesh(advGeom, advMat);
+    advGroup.add(advMesh);
+
+    const advNoseArrow = new THREE.ArrowHelper(
+      new THREE.Vector3(0, 0, -1),
+      new THREE.Vector3(0, 0, -0.5),
+      2.0,
+      0xfb7185,
+      0.4,
+      0.2
+    );
+    advGroup.add(advNoseArrow);
+    advGroup.scale.setScalar(0.67);
+    advGroup.visible = false;
+    scene.add(advGroup);
+    adversaryMarkerRef.current = advGroup;
 
     // Resize observer
     const handleResize = () => {
@@ -431,7 +492,7 @@ export const FlightViewer3D: React.FC<FlightViewer3DProps> = ({
     controls.target.set(cx, avgY, cz);
     camera.position.set(cx + span * 0.75, avgY + span * 0.55, cz + span * 0.85);
     controls.update();
-    prevAircraftPosRef.current = null;
+    prevTrackTargetRef.current = null;
   }, [flight, resetCameraKey]);
 
   // Update Hard Deck plane
@@ -478,7 +539,8 @@ export const FlightViewer3D: React.FC<FlightViewer3DProps> = ({
 
     if (!showAllAlternatives || findings.length === 0) return;
 
-    for (const finding of findings) {
+    for (let idx = 0; idx < findings.length; idx++) {
+      const finding = findings[idx];
       if (visibleAlternativeIds[finding.id] === false) continue;
 
       const generated = generateAlternativeTrajectory(flight.points, finding.alternative_maneuver);
@@ -500,13 +562,10 @@ export const FlightViewer3D: React.FC<FlightViewer3DProps> = ({
       line.computeLineDistances();
       altGroup.add(line);
 
-      // Start & End spheres
-      const startSphere = new THREE.Mesh(
-        new THREE.SphereGeometry(0.22, 12, 12),
-        new THREE.MeshBasicMaterial({ color: 0xfacc15 })
-      );
-      startSphere.position.copy(vecs[0]);
-      altGroup.add(startSphere);
+      // Circled number marker at finding start point + end sphere
+      const numSprite = createCircledNumberSprite(idx);
+      numSprite.position.copy(vecs[0]);
+      altGroup.add(numSprite);
 
       const endSphere = new THREE.Mesh(
         new THREE.SphereGeometry(0.26, 12, 12),
@@ -536,8 +595,8 @@ export const FlightViewer3D: React.FC<FlightViewer3DProps> = ({
     acGroup.position.copy(pos);
     applyAircraftOrientation(acGroup, pt.heading_deg, pt.pitch_deg, pt.bank_deg);
 
-    // Scale aircraft marker appropriately for rotary vs fixed-wing
-    const markerScale = flight.category === 'rotary_apache' ? 0.55 : 1.0;
+    // Scale aircraft marker appropriately (2/3 of original size)
+    const markerScale = flight.category === 'rotary_apache' ? 0.37 : 0.67;
     acGroup.scale.setScalar(markerScale);
 
     // Update drop line
@@ -546,33 +605,46 @@ export const FlightViewer3D: React.FC<FlightViewer3DProps> = ({
     dropPos.setXYZ(1, pos.x, 0, pos.z);
     dropPos.needsUpdate = true;
 
-    // Follow camera if enabled
-    if (followRef.current && controls && camera) {
-      if (prevAircraftPosRef.current) {
-        const delta = pos.clone().sub(prevAircraftPosRef.current);
-        controls.target.add(delta);
-        camera.position.add(delta);
-      } else {
-        controls.target.copy(pos);
-      }
-    }
-    prevAircraftPosRef.current = pos.clone();
-
-    // Update adversary marker
+    // Update adversary marker & compute midpoint for camera follow
+    let advPos: THREE.Vector3 | null = null;
     if (advMarker) {
       if (flight.adversaryPoints && flight.adversaryPoints.length > 0) {
         const advPt = interpolatePoint(flight.adversaryPoints, currentTime);
         advMarker.visible = true;
-        advMarker.position.set(
+        advPos = new THREE.Vector3(
           advPt.x_ft * FT_TO_SCENE,
           advPt.y_ft * FT_TO_SCENE,
           advPt.z_ft * FT_TO_SCENE
         );
+        advMarker.position.copy(advPos);
+        applyAircraftOrientation(advMarker, advPt.heading_deg, advPt.pitch_deg, advPt.bank_deg);
       } else {
         advMarker.visible = false;
       }
     }
-  }, [flight, currentTime]);
+
+    // Follow camera: track midpoint of own-ship and adversary (or own-ship if solo)
+    const trackTarget = advPos ? pos.clone().add(advPos).multiplyScalar(0.5) : pos.clone();
+    if (followAircraft && controls && camera) {
+      const flightChanged = prevTrackFlightIdRef.current !== flight.id;
+      if (!prevTrackTargetRef.current || flightChanged) {
+        // Snap orbit center to trackTarget while keeping relative viewing offset
+        const offset = camera.position.clone().sub(controls.target);
+        controls.target.copy(trackTarget);
+        camera.position.copy(trackTarget).add(offset);
+      } else {
+        const delta = trackTarget.clone().sub(prevTrackTargetRef.current);
+        controls.target.add(delta);
+        camera.position.add(delta);
+      }
+      controls.update();
+      prevTrackTargetRef.current = trackTarget;
+      prevTrackFlightIdRef.current = flight.id;
+    } else {
+      prevTrackTargetRef.current = null;
+      prevTrackFlightIdRef.current = flight.id;
+    }
+  }, [flight, currentTime, followAircraft]);
 
   return (
     <div ref={containerRef} className="relative h-full w-full select-none overflow-hidden bg-slate-950" />

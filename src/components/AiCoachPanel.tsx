@@ -39,21 +39,47 @@ function stripMarkdownFences(raw: string): string {
   return cleaned;
 }
 
+const CIRCLED_NUMBERS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩'];
+function getCircledNumber(index: number): string {
+  return CIRCLED_NUMBERS[index] ?? `(${index + 1})`;
+}
+
 const SEVERITY_STYLES: Record<string, string> = {
   high: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
   medium: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
   low: 'bg-sky-500/20 text-sky-300 border-sky-500/40',
 };
 
+const SEVERITY_LABELS: Record<string, string> = {
+  high: '중요',
+  medium: '주의',
+  low: '참고',
+};
+
 const CATEGORY_LABELS: Record<string, string> = {
-  energy_management: '에너지 관리',
-  flow_merge: '1C/2C 플로우 & 머지',
-  pursuit_overshoot: '추격 곡선 & 오버슈트',
-  defensive_deck_weapons: '방어/덱 마진 & 무장',
-  masking_unmasking: '은엄폐 & 노출 관리',
-  low_alt_safety: '저고도 안전 마진',
-  engagement_egress: '교전 & 이탈 동선',
-  sa_adaptation: '상황인식 & 위협 대응',
+  energy_management: '속도·고도(에너지) 관리',
+  flow_merge: '선회 방향 및 조우(1C/2C·머지)',
+  pursuit_overshoot: '추격 각도 및 추월(오버슈트) 주의',
+  defensive_deck_weapons: '방어 기동 및 안전 고도(덱)',
+  masking_unmasking: '지형 은폐 및 노출 관리',
+  low_alt_safety: '저고도 안전 여유',
+  engagement_egress: '사격 및 전장 이탈 경로',
+  sa_adaptation: '상황 파악 및 위협 대응',
+};
+
+const MANEUVER_TYPE_LABELS: Record<string, string> = {
+  maintain_rate_2c: '2서클 선회율 유지',
+  lag_pursuit_energy_save: '랙 추격 전환 (에너지 보존)',
+  high_yo_yo: '하이 요요 (상승 감속·각도 확보)',
+  low_yo_yo: '로우 요요 (강하 가속·거리 단축)',
+  radius_defense_2c: '2서클 반경 방어 선회',
+  deck_transition_safe: '안전 고도(덱) 위로 회복 전환',
+  break_and_redefine: '급선회 후 방어 재정비',
+  mask_and_reposition: '지형 재은폐 및 위치 이동',
+  egress_lateral_low: '저고도 측방 이탈',
+  altitude_speed_stabilize: '고도·속도 안정화',
+  pop_up_break_off: '팝업 사격 후 즉시 이탈',
+  terrain_contour_shift: '지형 굴곡 따라 경로 변경',
 };
 
 export const AiCoachPanel: React.FC<AiCoachPanelProps> = ({
@@ -169,13 +195,13 @@ export const AiCoachPanel: React.FC<AiCoachPanelProps> = ({
       <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
         <div className="flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-cyan-400" />
-          <h2 className="text-sm font-semibold tracking-wide text-slate-100">
+          <h2 className="text-base font-semibold tracking-wide text-slate-100">
             AI 비행 교관 디브리프
           </h2>
         </div>
         <button
           onClick={onToggleShowAllAlternatives}
-          className={`flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium transition ${
+          className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition ${
             showAllAlternatives
               ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-300'
               : 'border-slate-700 bg-slate-800 text-slate-400 hover:text-slate-200'
@@ -191,7 +217,7 @@ export const AiCoachPanel: React.FC<AiCoachPanelProps> = ({
       <div className="border-b border-slate-800 bg-slate-950/50 px-4 py-2.5">
         <button
           onClick={() => setShowWorkflow((v) => !v)}
-          className="flex w-full items-center justify-between text-left text-xs font-medium text-cyan-300 hover:text-cyan-200"
+          className="flex w-full items-center justify-between text-left text-sm font-medium text-cyan-300 hover:text-cyan-200"
         >
           <span className="flex items-center gap-1.5">
             <Wand2 className="h-3.5 w-3.5" />
@@ -290,29 +316,30 @@ export const AiCoachPanel: React.FC<AiCoachPanelProps> = ({
       </div>
 
       {/* Debrief Content */}
-      <div className="flex-1 space-y-3 overflow-y-auto p-4">
+      <div className="flex-1 space-y-3.5 overflow-y-auto p-4">
         {!debrief ? (
-          <div className="rounded-lg border border-dashed border-slate-700 p-6 text-center text-xs text-slate-400">
+          <div className="rounded-lg border border-dashed border-slate-700 p-6 text-center text-sm text-slate-400">
             아직 적용된 AI 디브리프가 없습니다. 상단의 &ldquo;무료 웹 AI 분석&rdquo;을 열어 요약을 복사하고
             결과 JSON을 붙여넣으세요.
           </div>
         ) : (
           <>
             {/* Overall Verdict */}
-            <div className="rounded-lg border border-cyan-500/30 bg-cyan-950/25 p-3">
-              <div className="mb-1 flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-cyan-400">
+            <div className="rounded-lg border border-cyan-500/30 bg-cyan-950/25 p-3.5">
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className="text-xs font-semibold tracking-wider text-cyan-400">
                   교관 총평 ({debrief.aircraft})
                 </span>
-                <span className="text-[11px] text-slate-400">
+                <span className="text-xs text-slate-400">
                   지적 사항 {debrief.findings.length}건
                 </span>
               </div>
-              <p className="text-xs leading-relaxed text-slate-200">{debrief.overall_verdict}</p>
+              <p className="text-sm leading-relaxed text-slate-100">{debrief.overall_verdict}</p>
             </div>
 
             {/* Findings Cards */}
-            {debrief.findings.map((finding) => {
+            {debrief.findings.map((finding, idx) => {
+              const numBadge = getCircledNumber(idx);
               const isVisible = visibleAlternativeIds[finding.id] !== false;
               const altGen = generateAlternativeTrajectory(
                 flight.points,
@@ -323,84 +350,93 @@ export const AiCoachPanel: React.FC<AiCoachPanelProps> = ({
               return (
                 <div
                   key={finding.id}
-                  className="rounded-lg border border-slate-800 bg-slate-950/70 p-3 transition hover:border-slate-700"
+                  className="rounded-lg border border-slate-800 bg-slate-950/70 p-3.5 transition hover:border-slate-700"
                 >
                   <div className="mb-2 flex items-start justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span
-                        className={`rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                        className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-yellow-400 text-xs font-extrabold text-slate-950"
+                        title={`3D 궤적 ${numBadge} 지점`}
+                      >
+                        {idx + 1}
+                      </span>
+                      <span
+                        className={`rounded border px-2 py-0.5 text-xs font-bold ${
                           SEVERITY_STYLES[finding.severity] || SEVERITY_STYLES.medium
                         }`}
                       >
-                        {finding.severity}
+                        {SEVERITY_LABELS[finding.severity] || finding.severity}
                       </span>
-                      <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
+                      <span className="rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-200">
                         {CATEGORY_LABELS[finding.category] || finding.category}
                       </span>
                     </div>
 
                     <button
                       onClick={() => onJumpToTime(finding.start_sec)}
-                      className="flex shrink-0 items-center gap-1 rounded bg-slate-800 px-2 py-0.5 font-mono text-[11px] text-cyan-300 transition hover:bg-cyan-500/20"
-                      title="해당 시점으로 이동"
+                      className="flex shrink-0 items-center gap-1 rounded bg-slate-800 px-2.5 py-1 font-mono text-xs text-cyan-300 transition hover:bg-cyan-500/20"
+                      title={`${numBadge} 시점으로 이동`}
                     >
-                      <Play className="h-2.5 w-2.5" />
-                      {finding.start_sec}s–{finding.end_sec}s
+                      <Play className="h-3 w-3" />
+                      {numBadge} {finding.start_sec}초~{finding.end_sec}초
                     </button>
                   </div>
 
-                  <h3 className="mb-1.5 text-xs font-semibold text-slate-100">{finding.title}</h3>
-                  <p className="mb-3 text-xs leading-relaxed text-slate-300">
+                  <h3 className="mb-2 text-sm font-semibold leading-snug text-slate-100">
+                    {numBadge} {finding.title}
+                  </h3>
+                  <p className="mb-3 text-sm leading-relaxed text-slate-300">
+                    <span className="mr-1 font-bold text-yellow-400">{numBadge}</span>
                     {finding.pilot_debrief}
                   </p>
 
                   {/* Alternative Maneuver Box */}
-                  <div className="rounded-md border border-cyan-500/25 bg-slate-900/90 p-2.5">
-                    <div className="mb-1.5 flex items-center justify-between">
-                      <span className="font-mono text-[10px] font-semibold text-cyan-400">
-                        ALT: {finding.alternative_maneuver.type}
+                  <div className="rounded-md border border-cyan-500/25 bg-slate-900/90 p-3">
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-cyan-400">
+                        {numBadge} 추천 기동: {MANEUVER_TYPE_LABELS[finding.alternative_maneuver.type] || finding.alternative_maneuver.type}
                       </span>
                       <button
                         onClick={() => onToggleAlternative(finding.id)}
-                        className={`flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium transition ${
+                        className={`flex shrink-0 items-center gap-1 rounded px-2 py-0.5 text-xs font-medium transition ${
                           isVisible
                             ? 'bg-cyan-500/20 text-cyan-300'
                             : 'bg-slate-800 text-slate-400'
                         }`}
                       >
                         {isVisible ? (
-                          <Eye className="h-3 w-3" />
+                          <Eye className="h-3.5 w-3.5" />
                         ) : (
-                          <EyeOff className="h-3 w-3" />
+                          <EyeOff className="h-3.5 w-3.5" />
                         )}
                         {isVisible ? '3D 표시 중' : '숨김'}
                       </button>
                     </div>
-                    <p className="mb-2 text-[11px] text-emerald-300">
+                    <p className="mb-2.5 text-xs leading-relaxed text-emerald-300">
                       {finding.alternative_maneuver.rationale_short}
                     </p>
 
                     {/* Side-by-side Actual vs Recommended Metrics */}
-                    <div className="grid grid-cols-3 gap-1.5 border-t border-slate-800 pt-2 text-[10px]">
-                      <div className="rounded bg-slate-950/80 p-1.5">
-                        <div className="text-slate-500">종료 속도</div>
-                        <div className="font-mono">
+                    <div className="grid grid-cols-3 gap-2 border-t border-slate-800 pt-2.5 text-xs">
+                      <div className="rounded bg-slate-950/80 p-2">
+                        <div className="text-slate-400">종료 속도</div>
+                        <div className="mt-0.5 font-mono">
                           <span className="text-rose-400">{m.actualEndIasKts}</span>
                           <span className="mx-1 text-slate-600">→</span>
                           <span className="text-emerald-400">{m.recommendedEndIasKts} kt</span>
                         </div>
                       </div>
-                      <div className="rounded bg-slate-950/80 p-1.5">
-                        <div className="text-slate-500">종료 고도</div>
-                        <div className="font-mono">
+                      <div className="rounded bg-slate-950/80 p-2">
+                        <div className="text-slate-400">종료 고도</div>
+                        <div className="mt-0.5 font-mono">
                           <span className="text-rose-400">{m.actualEndAltFt}</span>
                           <span className="mx-1 text-slate-600">→</span>
                           <span className="text-emerald-400">{m.recommendedEndAltFt} ft</span>
                         </div>
                       </div>
-                      <div className="rounded bg-slate-950/80 p-1.5">
-                        <div className="text-slate-500">최저 고도</div>
-                        <div className="font-mono">
+                      <div className="rounded bg-slate-950/80 p-2">
+                        <div className="text-slate-400">최저 고도</div>
+                        <div className="mt-0.5 font-mono">
                           <span className="text-rose-400">{m.actualMinAltFt}</span>
                           <span className="mx-1 text-slate-600">→</span>
                           <span className="text-emerald-400">{m.recommendedMinAltFt} ft</span>
